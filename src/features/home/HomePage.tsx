@@ -130,7 +130,7 @@ const HomePage: React.FC = () => {
       icon: <Users className="w-6 h-6 text-white" />,
       bg: "bg-purple-500",
       title: "פשוט לכולם, גם שאינם טכנולוגיים",
-      description: "ממשק ידידותי שלא דורש שום ניסיון קודם. מגדירים בדקות ומוכנים."
+      description: "מעלים את התמונות בכמה קליקים. ממשק ידידותי שלא דורש שום ניסיון קודם, ומוכנים תוך דקות."
     },
     {
       icon: <Smile className="w-6 h-6 text-white" />,
@@ -258,10 +258,6 @@ const HomePage: React.FC = () => {
               </div>
 
               <div className="flex flex-wrap justify-center lg:justify-start gap-2 sm:gap-3 lg:gap-4 text-xs sm:text-sm font-bold text-slate-500 px-4 lg:px-0">
-                <div className="flex items-center gap-2 bg-amber-50 text-amber-700 px-3 py-1.5 rounded-lg border border-amber-200">
-                  <span>הזול ביותר</span>
-                  <span>🏆</span>
-                </div>
                 <div className="flex items-center gap-2 bg-green-50 text-green-700 px-3 py-1.5 rounded-lg border border-green-100">
                   <CheckCircle2 className="w-4 h-4" />
                   <span>זיהוי פנים מתקדם</span>
@@ -415,13 +411,13 @@ const HomePage: React.FC = () => {
 
             <h2 className="text-3xl sm:text-4xl lg:text-5xl xl:text-fluid-5xl font-black text-slate-900 mb-4 sm:mb-5 leading-tight">
               {isIndividual
-                ? 'גלריה חכמה עם זיהוי פנים — לכולם'
-                : 'מחיר שלא ראיתם בשוק הצילום'}
+                ? 'גלריה חכמה עם זיהוי פנים — לכל אירוע'
+                : 'המחיר הכי משתלם בשוק הצילום'}
             </h2>
             <p className="text-base sm:text-lg lg:text-xl text-slate-500 max-w-2xl mx-auto px-4 mb-8">
               {isIndividual
-                ? 'מה שפעם היה יקר ומסובך — עכשיו זמין לכל אחד. תשלום חד-פעמי, ללא מנוי, ללא התחייבות.'
-                : 'כשהשוק גובה ₪300–₪500 לאירוע, אנחנו שוברים את הכללים. אותה טכנולוגיה, שליש המחיר.'}
+                ? 'מה שהיה פעם יקר ומסובך — עכשיו פשוט וזמין לכולם: תשלום חד-פעמי לאירוע, בלי מנוי ובלי התחייבות.'
+                : 'אותה טכנולוגיית זיהוי פנים עם פיצ׳רים מתקדמים, בשליש מהמחיר.'}
             </p>
 
           </div>
@@ -610,7 +606,7 @@ const HomePage: React.FC = () => {
               <span className="flex items-center justify-center gap-2 sm:gap-3">
                 {isIndividual
                   ? 'צרו את הגלריה שלכם עכשיו — ב-₪49 בלבד!'
-                  : 'התחל להציע גלריות חכמות — מ-₪79 לאירוע!'}
+                  : 'גלריות חכמות החל מ-₪79 לאירוע!'}
                 <ArrowRight className="w-5 h-5 sm:w-6 sm:h-6 group-hover:translate-x-1 transition-transform" />
               </span>
             </button>

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { BackendService } from '../../services/backendService';
-import { DashboardStats, Event } from '../../types';
+import { DashboardStats, Event, EventScope, PhotographerCoupon } from '../../types';
 import Layout from '../../components/Layout';
 import QRCode from 'qrcode';
 import {
@@ -29,7 +29,9 @@ import {
     MapPin,
     Loader2,
     QrCode,
-    ChevronRight
+    ChevronRight,
+    HelpCircle,
+    ChevronDown
 } from 'lucide-react';
 import { Toast } from '../../components';
 import PackageSelectionModal from './components/PackageSelectionModal';
@@ -52,9 +54,13 @@ const DashboardPage: React.FC = () => {
     const [stats, setStats] = useState<DashboardStats | null>(null);
     const displayStats = stats || DEFAULT_STATS;
     const [events, setEvents] = useState<Event[]>([]);
+    const [eventScope, setEventScope] = useState<EventScope>('all');
+    const [coupon, setCoupon] = useState<PhotographerCoupon | null>(null);
+    const [referralPreview, setReferralPreview] = useState<Event | null>(null);
+    useEffect(() => {
+        if (!isIndividual) BackendService.getCoupon().then(setCoupon).catch(console.error);
+    }, [isIndividual]);
     const [globalLeads, setGlobalLeads] = useState<any[]>([]);
-    const [totalLeadsCount, setTotalLeadsCount] = useState(0); // frozen at load, unaffected by deletes
-    const [frozenLeadsPerEvent, setFrozenLeadsPerEvent] = useState<Record<string, number>>({}); // frozen per-event map
     const [loading, setLoading] = useState(true);
     const [searchTerm, setSearchTerm] = useState('');
     const [showActiveOnly, setShowActiveOnly] = useState(false);
@@ -76,6 +82,27 @@ const DashboardPage: React.FC = () => {
     };
 
     const [packageModalOpen, setPackageModalOpen] = useState(false);
+    const [helpOpen, setHelpOpen] = useState(false);
+    const [openFaqIndex, setOpenFaqIndex] = useState<number | null>(null);
+
+    const faqItems = [
+        {
+            q: 'מה עושים אם ההעלאה נתקעה או לא הסתיימה?',
+            a: 'פשוט מעלים שוב את אותן התמונות. המערכת מזהה אילו תמונות כבר עלו ומשלימה רק את החסרות, כך שלא צריך להתחיל מחדש.'
+        },
+        {
+            q: 'אפשר להוסיף תמונות לאירוע קיים?',
+            a: 'כן, בכל שלב. נכנסים לאירוע, מעלים תמונות נוספות, והן יתווספו לגלריה אוטומטית לאחר זיהוי הפנים.'
+        },
+        {
+            q: 'איך מקבלים קישור או ברקוד לשליחה לאורחים?',
+            a: 'בדשבורד ובתוך עמוד האירוע יש כפתור "לאורחים" — לחיצה עליו פותחת חלון שבו אפשר להעתיק את הקישור לגלריה או להוריד ברקוד QR. שולחים את הקישור לאורחים, או מציגים את הברקוד בכניסה לאירוע לסריקה מהירה.'
+        },
+        {
+            q: 'אפשר להשתמש במערכת באירוע לייב?',
+            a: 'בהחלט. אפשר להעלות תמונות תוך כדי האירוע, וברגע שהן עוברות זיהוי פנים האורחים כבר מוצאים את עצמם בזמן אמת — כך מקבלים גלריה חיה שמתעדכנת לאורך הערב.'
+        },
+    ];
 
     const handleCreateEvent = () => {
         // Always open package selection modal
@@ -198,19 +225,15 @@ const DashboardPage: React.FC = () => {
     const [totalPages, setTotalPages] = useState(0);
     const [totalEvents, setTotalEvents] = useState(0);
 
-    // Debounce search
-    useEffect(() => {
-        const timeoutId = setTimeout(() => {
-            setCurrentPage(1); // Reset to page 1 on search
-            loadData(1);
-        }, 500);
-        return () => clearTimeout(timeoutId);
-    }, [searchTerm, showActiveOnly]);
+    const currentQuery = `${eventScope}:${currentPage}:${searchTerm}:${sortField}:${sortDirection}:${showActiveOnly}:${activeMode}`;
+    const currentQueryRef = useRef(currentQuery);
+    currentQueryRef.current = currentQuery;
+    const requestId = useRef(0);
 
-    // Page change
     useEffect(() => {
-        loadData(currentPage);
-    }, [currentPage]); // Remove searchTerm/showActiveOnly from here to avoid double fetch
+        const timer = setTimeout(() => loadData(currentPage), 200);
+        return () => clearTimeout(timer);
+    }, [currentQuery]);
 
     // Load photographer profile for sharing
     useEffect(() => {
@@ -231,43 +254,27 @@ const DashboardPage: React.FC = () => {
     // Actually, ensure we don't double load on mount.
     // Let's rely on the useEffect([searchTerm]) to trigger initial load (empty search).
 
-    const loadData = async (page = 1) => {
+    const loadData = async (page = currentPage) => {
+        const id = ++requestId.current;
+        const query = currentQuery;
         setLoading(true);
         try {
-            // Pass search and showActiveOnly params if backend supports status filtering too (it does)
-            // But getEvents signature needs to support status too?
-            // Currently I only added search. Status filtering was already in API but not passed by RealEventAPI?
-            // RealEventAPI.getEvents only has (page, limit, search). 
-            // I should stick to search for now. Status filtering was done client-side.
-            // If I do server-side pagination, status filtering MUST be server-side too.
-            // Backend `list_events` accepts `status`.
-            // RealEventAPI `getEvents` needs `status` param?
-            // I missed that. For now let's implement search and pagination. Status filtering might be broken if I don't send it.
-            // Let's assume shows all status for now or I'll fix it in next step.
-
-            const response = await BackendService.getEvents(page, itemsPerPage, searchTerm, sortField, sortDirection, showActiveOnly ? 'ready' : undefined, activeMode);
+            const [response, statsData, leadsData] = await Promise.all([
+                BackendService.getEvents(page, itemsPerPage, searchTerm, sortField, sortDirection, showActiveOnly ? 'ready' : undefined, activeMode, eventScope),
+                isIndividual ? Promise.resolve(null) : BackendService.getDashboardStats(eventScope),
+                isIndividual || eventScope === 'referral' ? Promise.resolve([]) : BackendService.getAllLeads(),
+            ]);
+            if (id !== requestId.current || query !== currentQueryRef.current) return;
             setEvents(response.items);
             setTotalPages(Math.ceil(response.total / itemsPerPage));
             setTotalEvents(response.total);
-
-            if (!isIndividual) {
-                const statsData = await BackendService.getDashboardStats();
-                setStats(statsData);
-
-                const leadsData = await BackendService.getAllLeads();
-                setGlobalLeads(leadsData);
-                setTotalLeadsCount(leadsData.length);
-                const perEvent: Record<string, number> = {};
-                leadsData.forEach((l: any) => { perEvent[l.event_id] = (perEvent[l.event_id] || 0) + 1; });
-                setFrozenLeadsPerEvent(perEvent);
-            }
+            if (statsData) setStats(statsData);
+            setGlobalLeads(leadsData);
         } catch (error) {
             console.error('Failed to load dashboard data:', error);
-            if (error instanceof Error && error.message.includes('Not authenticated')) {
-                navigate('/auth');
-            }
+            if (error instanceof Error && error.message.includes('Not authenticated')) navigate('/auth');
         } finally {
-            setLoading(false);
+            if (id === requestId.current && query === currentQueryRef.current) setLoading(false);
         }
     };
 
@@ -278,8 +285,11 @@ const DashboardPage: React.FC = () => {
     const silentRefresh = async () => {
         if (isRefreshingRef.current) return;
         isRefreshingRef.current = true;
+        const query = currentQuery;
+        const id = requestId.current;
         try {
-            const response = await BackendService.getEvents(currentPage, itemsPerPage, searchTerm, sortField, sortDirection);
+            const response = await BackendService.getEvents(currentPage, itemsPerPage, searchTerm, sortField, sortDirection, showActiveOnly ? "ready" : undefined, activeMode, eventScope);
+            if (query !== currentQueryRef.current || id !== requestId.current) return;
             setEvents(response.items);
             setTotalPages(Math.ceil(response.total / itemsPerPage));
         } catch (error) {
@@ -292,7 +302,7 @@ const DashboardPage: React.FC = () => {
     // Poll only while an event is still processing. Depend on the derived
     // boolean (not the events array) so the interval isn't torn down and
     // rebuilt on every fetch — it only flips when processing actually starts/stops.
-    const hasProcessingEvents = events.some(e => !e.isPublished && !e.initialProcessingDone);
+    const hasProcessingEvents = events.some(e => !e.isReferral && !e.isPublished && !e.initialProcessingDone);
 
     useEffect(() => {
         if (!hasProcessingEvents) return;
@@ -300,7 +310,7 @@ const DashboardPage: React.FC = () => {
         const intervalId = setInterval(silentRefresh, 5000);
         return () => clearInterval(intervalId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [hasProcessingEvents]);
+    }, [hasProcessingEvents, eventScope, currentPage, searchTerm, sortField, sortDirection, showActiveOnly]);
 
     const openDeleteModal = (event: Event, e: React.MouseEvent) => {
         e.stopPropagation();
@@ -374,17 +384,7 @@ const DashboardPage: React.FC = () => {
         // Update state for UI indicator
         if (!isToggle) setSortField(field);
         setSortDirection(newDir);
-        // Reload directly with explicit sort values to avoid stale closure
         setCurrentPage(1);
-        setLoading(true);
-        BackendService.getEvents(1, itemsPerPage, searchTerm, field, newDir)
-            .then(response => {
-                setEvents(response.items);
-                setTotalPages(Math.ceil(response.total / itemsPerPage));
-                setTotalEvents(response.total);
-            })
-            .catch(e => console.error('Sort reload failed:', e))
-            .finally(() => setLoading(false));
     };
 
     // Server sorts globally - use events directly (no client-side re-sort)
@@ -423,6 +423,15 @@ const DashboardPage: React.FC = () => {
                     </div>
                 </div>
 
+                {!isIndividual && <div className="space-y-4 mb-6">
+                    {coupon?.code && <div className="rounded-2xl bg-white border border-cyan-100 p-5 flex flex-wrap justify-between items-center gap-3">
+                        <div><h2 className="font-bold text-slate-900">הקופון שלי</h2><p className="text-slate-500 text-sm">{coupon.active ? `${coupon.discount}% הנחה ללקוחות שלך · ${coupon.redemptions} אירועים נוצרו` : 'הקופון אינו פעיל כרגע'}</p></div>
+                        <div className="flex items-center gap-3"><code dir="ltr" className="font-bold text-cyan-800 bg-cyan-50 px-4 py-2 rounded-xl">{coupon.code}</code><button disabled={!coupon.active} onClick={() => { unsecuredCopyToClipboard(coupon.code!); triggerToast('הקופון הועתק'); }} className="flex items-center gap-2 px-3 py-2 border rounded-xl font-semibold disabled:opacity-50"><Copy size={16} /> העתק קוד</button></div>
+                    </div>}
+                    <div className="flex flex-wrap gap-2 bg-white p-2 rounded-xl border border-slate-100" role="group" aria-label="סינון אירועים וסטטיסטיקות">
+                        {([['all','כל האירועים'], ['own','אירועים שיצרתי'], ['referral','אירועים מהקופון']] as const).map(([value,label]) => <button key={value} aria-pressed={eventScope === value} onClick={() => { setEventScope(value); setCurrentPage(1); }} className={`px-4 py-2 rounded-lg text-sm font-bold ${eventScope === value ? 'bg-cyan-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>)}
+                    </div>
+                </div>}
                 {/* Stats Grid - 7 Columns on Desktop */}
                 {!isIndividual && (
 
@@ -687,16 +696,15 @@ const DashboardPage: React.FC = () => {
 
                             <div className="relative flex-grow">
                                 <h3 className="text-3xl font-black text-slate-900 tracking-tight">
-                                    {totalLeadsCount.toLocaleString()}
+                                    {(displayStats.totalLeads || 0).toLocaleString()}
                                 </h3>
                                 <p className="text-slate-500 font-medium text-sm mt-1">לידים שנאספו</p>
                             </div>
 
                             <div className="mt-3 flex gap-2">
                                 {(() => {
-                                    const counts = Object.values(frozenLeadsPerEvent) as number[];
-                                    const max = counts.length ? Math.max(...counts) : 0;
-                                    const avg = counts.length ? Math.round(counts.reduce((a: number, b: number) => a + b, 0) / counts.length) : 0;
+                                    const max = displayStats.maxLeadsPerEvent || 0;
+                                    const avg = displayStats.avgLeadsPerEvent || 0;
                                     return (
                                         <>
                                             <div className="flex-1 bg-slate-50 border border-slate-100 rounded-xl p-2.5 text-center">
@@ -729,11 +737,11 @@ const DashboardPage: React.FC = () => {
                                     placeholder="חיפוש לפי שם אירוע..."
                                     className="pl-4 pr-10 py-2 border border-slate-200 rounded-lg text-sm focus:ring-2 focus:ring-cyan-500 focus:border-cyan-500 w-full md:w-64"
                                     value={searchTerm}
-                                    onChange={(e) => setSearchTerm(e.target.value)}
+                                    onChange={(e) => { setSearchTerm(e.target.value); setCurrentPage(1); }}
                                 />
                             </div>
                             <button
-                                onClick={() => setShowActiveOnly(!showActiveOnly)}
+                                onClick={() => { setShowActiveOnly(!showActiveOnly); setCurrentPage(1); }}
                                 className={`flex items-center gap-2 px-4 py-2 border rounded-lg text-sm font-medium transition-colors ${showActiveOnly
                                     ? 'bg-cyan-500 text-white border-cyan-500'
                                     : 'border-slate-200 text-slate-600 hover:bg-slate-50'
@@ -819,7 +827,7 @@ const DashboardPage: React.FC = () => {
                                 {sortedEvents.map((event) => (
                                     <tr
                                         key={event.id}
-                                        onClick={() => navigate(`/admin/events/${event.id}?tab=details`)}
+                                        onClick={() => event.isReferral ? setReferralPreview(event) : navigate(`/admin/events/${event.id}?tab=details`)}
                                         className="hover:bg-slate-50/80 transition-colors cursor-pointer group"
                                     >
                                         <td className={`p-0 w-12 text-center align-middle ${getPackageVisuals(event.packageType).bg}`}>
@@ -862,6 +870,7 @@ const DashboardPage: React.FC = () => {
                                                         title={event.name}
                                                     >
                                                         {event.name}
+                                                        {event.isReferral && <span className="block text-[11px] text-cyan-700 font-medium">מהקופון · צפייה בלבד</span>}
                                                     </div>
                                                     <div className="text-[11px] text-slate-400 mt-0.5 flex items-center gap-1 truncate max-w-[200px]">
                                                         <MapPin className="w-3 h-3 shrink-0" />
@@ -891,7 +900,9 @@ const DashboardPage: React.FC = () => {
                                             {(event as any).leadsCount || 0}
                                         </td>
                                         <td className="px-5 py-4">
-                                            {event.status === 'expired' ? (
+                                            {event.isReferral ? (
+                                                <button onClick={e => { e.stopPropagation(); setReferralPreview(event); }} className="px-3 py-2 text-xs font-bold rounded-lg border border-cyan-200 text-cyan-700">צפייה בפרטים</button>
+                                            ) : event.status === 'expired' ? (
                                                 <div className="px-3 py-1.5 text-xs font-bold text-slate-500 bg-slate-100 rounded-lg flex items-center gap-1.5 border border-slate-200 justify-center cursor-not-allowed">
                                                     <X className="w-3 h-3" />
                                                     <span>לא זמין</span>
@@ -986,7 +997,7 @@ const DashboardPage: React.FC = () => {
                 </div>
 
                 {/* Global Leads Section */}
-                {!isIndividual && <div className="mt-8 bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
+                {!isIndividual && eventScope !== "referral" && <div className="mt-8 bg-white rounded-3xl shadow-sm border border-slate-100 overflow-hidden">
                     <div className="p-8 border-b border-slate-100 flex items-center justify-between">
                         <h2 className="text-xl font-bold text-slate-900 flex items-center gap-2">
                             <div className="bg-amber-100 p-2 rounded-lg text-amber-600">
@@ -1190,10 +1201,67 @@ const DashboardPage: React.FC = () => {
                 onClose={() => setShowToast(false)}
             />
 
+            {referralPreview && <div className="fixed inset-0 z-50 bg-slate-900/60 flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="פרטי אירוע מהקופון">
+                <div className="w-full max-w-md rounded-3xl bg-white p-6 space-y-4" dir="rtl">
+                    <div className="flex justify-between items-start"><div><h2 className="text-2xl font-bold text-slate-900">{referralPreview.name}</h2><p className="text-sm text-cyan-700">אירוע מהקופון · צפייה בלבד</p></div><button onClick={() => setReferralPreview(null)} aria-label="סגור"><X /></button></div>
+                    <p className="text-sm text-slate-600">{new Date(referralPreview.date).toLocaleDateString('he-IL')} · {referralPreview.location}</p>
+                    <div className="grid grid-cols-2 gap-2">{[['תמונות', referralPreview.photoCount], ['כניסות', referralPreview.guestVisits], ['הורדות', referralPreview.downloads], ['פרגונים', referralPreview.likesCount ?? 0], ['שמירות', referralPreview.phoneSaves ?? 0], ['לידים', referralPreview.leadsCount ?? 0]].map(([label,value]) => <div key={label} className="bg-slate-50 p-3 rounded-xl"><p className="text-sm text-slate-500">{label}</p><p className="text-xl font-bold">{value}</p></div>)}</div>
+                    {referralPreview.isPublished && referralPreview.slug && referralPreview.status !== 'expired' && <a href={`/gallery/${referralPreview.slug}`} target="_blank" rel="noopener noreferrer" className="block text-center bg-cyan-600 text-white rounded-xl py-3 font-bold">פתח גלריית אורחים</a>}
+                </div>
+            </div>}
             <PackageSelectionModal
                 isOpen={packageModalOpen}
                 onClose={() => setPackageModalOpen(false)}
             />
+
+            {/* Floating Help Bubble + FAQ Panel */}
+            <div className="fixed bottom-6 left-6 z-[100] flex flex-col items-start gap-3" dir="rtl">
+                {helpOpen && (
+                    <div className="w-[calc(100vw-3rem)] max-w-sm bg-white rounded-3xl shadow-2xl border border-slate-100 overflow-hidden animate-fade-in">
+                        <div className="p-5 bg-gradient-to-l from-cyan-500 to-cyan-600 text-white flex items-center justify-between">
+                            <div className="flex items-center gap-2">
+                                <HelpCircle className="w-5 h-5" />
+                                <h3 className="font-bold">שאלות נפוצות ותמיכה</h3>
+                            </div>
+                            <button
+                                onClick={() => setHelpOpen(false)}
+                                className="p-1.5 rounded-lg hover:bg-white/20 transition-colors"
+                                aria-label="סגור"
+                            >
+                                <X className="w-4 h-4" />
+                            </button>
+                        </div>
+                        <div className="divide-y divide-slate-100 max-h-[60vh] overflow-y-auto">
+                            {faqItems.map((item, index) => {
+                                const isOpen = openFaqIndex === index;
+                                return (
+                                    <div key={index}>
+                                        <button
+                                            onClick={() => setOpenFaqIndex(isOpen ? null : index)}
+                                            className="w-full flex items-center justify-between gap-3 p-4 text-right hover:bg-slate-50/60 transition-colors"
+                                        >
+                                            <span className="font-bold text-slate-800 text-sm">{item.q}</span>
+                                            <ChevronDown className={`w-4 h-4 text-slate-400 flex-shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`} />
+                                        </button>
+                                        {isOpen && (
+                                            <div className="px-4 pb-4 -mt-1 animate-fade-in">
+                                                <p className="text-slate-600 text-sm leading-relaxed">{item.a}</p>
+                                            </div>
+                                        )}
+                                    </div>
+                                );
+                            })}
+                        </div>
+                    </div>
+                )}
+                <button
+                    onClick={() => setHelpOpen(prev => !prev)}
+                    className="w-14 h-14 rounded-full bg-cyan-500 hover:bg-cyan-600 text-white shadow-lg shadow-cyan-500/40 flex items-center justify-center transition-all hover:scale-105"
+                    aria-label="עזרה ושאלות נפוצות"
+                >
+                    {helpOpen ? <X className="w-6 h-6" /> : <HelpCircle className="w-7 h-7" />}
+                </button>
+            </div>
         </Layout >
     );
 };

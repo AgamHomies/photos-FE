@@ -1,5 +1,5 @@
 import { CONFIG } from '../config';
-import { PhotographerProfile, Photo, Event, DashboardStats, PhotographerRegistration } from '../types';
+import { PhotographerProfile, Photo, Event, DashboardStats, PhotographerRegistration, EventScope, PhotographerCoupon, CouponQuote } from '../types';
 
 const API_BASE_URL = CONFIG.API_BASE_URL;
 
@@ -231,18 +231,21 @@ export const RealProfileAPI = {
 // Events API
 // ============================================
 export const RealEventAPI = {
-    getEvents: async (page: number = 1, limit: number = 20, search?: string, sortBy?: string, sortDir?: string, status?: string, createdAs?: string): Promise<{ items: Event[], total: number }> => {
+    getEvents: async (page: number = 1, limit: number = 20, search?: string, sortBy?: string, sortDir?: string, status?: string, createdAs?: string, scope: EventScope = "all"): Promise<{ items: Event[], total: number }> => {
         let url = `/events/?page=${page}&limit=${limit}`;
         if (search) url += `&search=${encodeURIComponent(search)}`;
         if (sortBy) url += `&sort_by=${encodeURIComponent(sortBy)}`;
         if (sortDir) url += `&sort_dir=${encodeURIComponent(sortDir)}`;
         if (status) url += `&status=${encodeURIComponent(status)}`;
+        url += `&scope=${scope}`;
         if (createdAs) url += `&created_as=${encodeURIComponent(createdAs)}`;
         const data = await apiRequest(url);
 
         const items = data.items.map((event: any) => ({
             id: event.id,
             photographerId: event.photographer_id,
+            isReferral: event.is_referral,
+            referredByPhotographerId: event.referred_by_photographer_id,
             name: event.title,
             date: event.event_date.split('T')[0],
             location: event.location || '',
@@ -312,7 +315,9 @@ export const RealEventAPI = {
             location: eventData.location || '',
             expiry_date: eventData.expiryDate,
             package_type: eventData.packageType || 'basic',
-            created_as: (eventData as any).createdAs || 'photographer',
+            created_as: eventData.createdAs || 'photographer',
+            coupon_code: eventData.couponCode,
+            expected_coupon_discount: eventData.couponDiscount,
         };
 
         const data = await apiRequest('/events/', {
@@ -587,8 +592,12 @@ export const RealPhotoAPI = {
 // Dashboard API
 // ============================================
 export const RealDashboardAPI = {
-    getDashboardStats: async (): Promise<DashboardStats> => {
-        const response = await apiRequest('/dashboard/stats');
+    getCoupon: async (): Promise<PhotographerCoupon> => apiRequest('/dashboard/coupon'),
+    validateCoupon: async (code: string): Promise<CouponQuote> => apiRequest('/dashboard/coupon/validate', {
+        method: 'POST', body: JSON.stringify({ code }),
+    }),
+    getDashboardStats: async (scope: EventScope = 'all'): Promise<DashboardStats> => {
+        const response = await apiRequest(`/dashboard/stats?scope=${scope}`);
         return response.data;
     },
 };
@@ -604,7 +613,8 @@ export const RealGalleryAPI = {
 
             return {
                 id: eventData.id,
-                photographerId: eventData.photographer_id,
+                photographerId: eventData.referred_by_photographer_id || eventData.photographer_id,
+                referredByPhotographerId: eventData.referred_by_photographer_id,
                 name: eventData.title,
                 date: eventData.event_date.split('T')[0],
                 location: eventData.location || '',

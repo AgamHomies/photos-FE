@@ -5,11 +5,16 @@ import { BackendService } from '../../services/backendService';
 import Layout from '../../components/Layout';
 import { Toast } from '../../components';
 import EventPreviewModal from './components/EventPreviewModal';
+import CouponCodeField from './components/CouponCodeField';
+import { CouponQuote } from '../../types';
 import DuplicateModal from './components/DuplicateFilesModal';
 
 const CreateEventPage: React.FC = () => {
     const navigate = useNavigate();
     const location = useLocation();
+    const isIndividual = localStorage.getItem("active_mode") === "individual";
+    const [coupon, setCoupon] = useState<CouponQuote | null>(isIndividual ? location.state?.coupon ?? null : null);
+    const [couponLoading, setCouponLoading] = useState(false);
 
     // Get package type from URL params or navigation state
     const getInitialPackageType = (): 'basic' | 'premium' | 'gold' => {
@@ -236,6 +241,7 @@ const CreateEventPage: React.FC = () => {
             return;
         }
 
+        if (couponLoading) return;
         await processCreateEvent();
     };
 
@@ -290,6 +296,8 @@ const CreateEventPage: React.FC = () => {
                 coverImage: '',
                 expiryDate: new Date(new Date().setFullYear(new Date().getFullYear() + 1)).toISOString().split('T')[0],
                 packageType: packageType,
+                couponCode: coupon?.code,
+                couponDiscount: coupon?.discount,
                 createdAs: (localStorage.getItem('active_mode') ?? 'photographer') as 'photographer' | 'individual',
             };
 
@@ -310,7 +318,7 @@ const CreateEventPage: React.FC = () => {
             });
         } catch (error) {
             console.error("Creation flow error", error);
-            triggerToast('חלה שגיאה ביצירת האירוע', 'error');
+            triggerToast(error instanceof Error ? error.message : 'חלה שגיאה ביצירת האירוע', 'error');
             setStep('details');
         }
     };
@@ -332,6 +340,10 @@ const CreateEventPage: React.FC = () => {
 
                     {step === 'details' && (
                         <form onSubmit={handleSubmit} className="space-y-6">
+                            {isIndividual && <div className="bg-white border rounded-2xl p-4"><CouponCodeField coupon={coupon} onChange={setCoupon} onBusyChange={setCouponLoading} /></div>}
+                            {coupon && <div className="rounded-2xl bg-green-50 border border-green-200 px-4 py-3 text-sm text-green-800 font-bold">
+                                קופון {coupon.code} · {coupon.discount}% הנחה · מחיר החבילה ₪{(coupon.prices[packageType].discounted / 100).toLocaleString('he-IL', { maximumFractionDigits: 2 })}
+                            </div>}
                             {/* Package Display Banner */}
                             <div className="bg-gradient-to-r from-cyan-500 to-cyan-600 rounded-2xl p-4 shadow-lg">
                                 <div className="flex items-center justify-center text-white">

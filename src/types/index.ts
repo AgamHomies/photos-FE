@@ -48,6 +48,22 @@ export interface PhotographerRegistration {
   termsAccepted: boolean;
 }
 
+export type EventScope = 'all' | 'own' | 'referral';
+
+export interface PhotographerCoupon {
+  code: string | null;
+  discount: number | null;
+  active: boolean;
+  redemptions: number;
+}
+
+export interface CouponQuote {
+  code: string;
+  discount: number;
+  photographer_name: string;
+  prices: Record<'basic' | 'premium' | 'gold', { original: number; discounted: number }>;
+}
+
 export interface Event {
   id: string;
   photographerId?: string;
@@ -81,6 +97,10 @@ export interface Event {
 
   mode?: 'guest' | 'full';
   createdAs?: string;
+  couponCode?: string;
+  couponDiscount?: number;
+  referredByPhotographerId?: number;
+  isReferral?: boolean;
 
   // Publishing & Processing
   isPublished?: boolean;
@@ -114,6 +134,9 @@ export interface EventUploadResponse {
 }
 
 export interface DashboardStats {
+  totalLeads?: number;
+  avgLeadsPerEvent?: number;
+  maxLeadsPerEvent?: number;
   totalDownloads: number;
   totalPageVisits: number;
   phoneSaves: number;

@@ -28,7 +28,9 @@ import {
     Share2,
     QrCode,
     Download,
-    ChevronRight
+    ChevronRight,
+    AlertTriangle,
+    Info
 } from 'lucide-react';
 import EventPreviewModal from './components/EventPreviewModal';
 import { useUpload } from '../../context/UploadContext';
@@ -52,6 +54,8 @@ const EventManagePage: React.FC = () => {
     // Drives the "done" state of the single unified progress bar (100% + success).
     const [processingComplete, setProcessingComplete] = useState(false);
     const hasStartedUpload = useRef(false);
+    // Rotating reassurance messages shown during the face-recognition phase.
+    const [recognitionMsgIndex, setRecognitionMsgIndex] = useState(0);
     // Bridge flag: true from the moment client upload finishes until server-side
     // processing is confirmed done. Keeps the progress bar alive even if the first
     // getBatches call races ahead of batch creation.
@@ -103,6 +107,7 @@ const EventManagePage: React.FC = () => {
         totalFiles: number;
         files: File[];
     }>({ isOpen: false, duplicates: [], totalFiles: 0, files: [] });
+    const [isCheckingDuplicates, setIsCheckingDuplicates] = useState(false);
 
     const handleLinkClick = (type: 'guest' | 'couple') => {
         if (!event) return;
@@ -187,6 +192,14 @@ const EventManagePage: React.FC = () => {
             }
         };
         loadProfile();
+    }, []);
+
+    // Cycle the face-recognition reassurance messages every ~2.8s.
+    useEffect(() => {
+        const interval = setInterval(() => {
+            setRecognitionMsgIndex(prev => prev + 1);
+        }, 2800);
+        return () => clearInterval(interval);
     }, []);
 
     // 1. Check for redirected upload state
@@ -336,6 +349,7 @@ const EventManagePage: React.FC = () => {
             // 1. Check for duplicates by name against the server
             const filenames = files.map(f => f.name);
             console.log('Checking duplicates for:', filenames);
+            setIsCheckingDuplicates(true);
             const response = await BackendService.checkDuplicates(id, filenames);
             console.log('Server duplicates response:', response);
             const serverDuplicates = response.results.filter((res: any) => res.isDuplicate);
@@ -360,6 +374,7 @@ const EventManagePage: React.FC = () => {
             });
 
             const allDuplicates = [...serverDuplicates, ...internalDuplicates];
+            setIsCheckingDuplicates(false);
 
             if (allDuplicates.length > 0) {
                 setDuplicateModal({
@@ -376,6 +391,7 @@ const EventManagePage: React.FC = () => {
             showNotification('העלאה התחילה ברקע...');
         } catch (e) {
             console.error(e);
+            setIsCheckingDuplicates(false);
             showNotification('שגיאה בבדיקת כפילויות/העלאה', 'error');
         }
     };
@@ -646,12 +662,19 @@ const EventManagePage: React.FC = () => {
         barPct = clientPct;
         barTitle = 'מעלה את התמונות לאחסון...';
         barCount = clientTotal > 0 ? `${uploadedCount.toLocaleString('he-IL')} מתוך ${clientTotal.toLocaleString('he-IL')}` : '';
-        barSubtitle = 'מעלים את כל התמונות הראשוניות. אפשר להשאיר את החלון פתוח.';
+        barSubtitle = 'מעלים את כל התמונות לאחסון. התהליך עשוי לקחת מספר דקות, תלוי בכמות התמונות.';
     } else if (currentStep === 2) {
         barPct = recognitionPct;
         barTitle = 'מזהה פנים בתמונות...';
         barCount = sessionTotal > 0 ? `${serverProcessed.toLocaleString('he-IL')} מתוך ${sessionTotal.toLocaleString('he-IL')}` : '';
-        barSubtitle = 'חלק מהתמונות כבר עובדו בזמן ההעלאה. ממשיכים לזהות פרצופים בשאר.';
+        const recognitionMessages = [
+            'המערכת סורקת את התמונות...',
+            'מזהה פרצופים בכל תמונה...',
+            'מתאימה בין האורחים לתמונות שלהם...',
+            'בונה גלריה אישית לכל אורח...',
+            'כמעט שם, מסדרת את התוצאות...',
+        ];
+        barSubtitle = recognitionMessages[recognitionMsgIndex % recognitionMessages.length];
     } else {
         barPct = 100;
         barTitle = 'הכל מוכן!';
@@ -755,13 +778,22 @@ const EventManagePage: React.FC = () => {
                             </div>
 
                             <div className="flex justify-between items-center gap-2 mt-2">
-                                <p className="text-xs text-slate-400">{barSubtitle}</p>
+                                <p key={barSubtitle} className="text-xs text-slate-400 animate-fade-in">{barSubtitle}</p>
                                 {etaLabel && !barDone && (
                                     <span className="text-xs font-medium text-slate-500 flex items-center gap-1 whitespace-nowrap">
                                         <Clock className="w-3 h-3" /> נשארו {etaLabel}
                                     </span>
                                 )}
                             </div>
+
+                            {currentStep === 1 && (
+                                <div className="mt-3 flex items-start gap-2 rounded-lg bg-amber-50 border border-amber-200 px-3 py-2">
+                                    <AlertTriangle className="w-4 h-4 text-amber-500 flex-shrink-0 mt-0.5" />
+                                    <p className="text-xs text-amber-800">
+                                        <span className="font-bold">חשוב: אל תסגרו את החלון</span> עד שההעלאה תסתיים. אפשר להמשיך לעבוד בלשוניות אחרות.
+                                    </p>
+                                </div>
+                            )}
                         </div>
                     )}
 
@@ -902,6 +934,15 @@ const EventManagePage: React.FC = () => {
                                             <FolderUp className="w-4 h-4" />
                                             בחר תיקייה
                                         </button>
+                                    </div>
+
+                                    <div className="mt-6 flex items-start gap-2 max-w-md mx-auto text-right">
+                                        <Info className="w-4 h-4 text-slate-400 flex-shrink-0 mt-0.5" />
+                                        <p className="text-xs text-slate-400 leading-relaxed">
+                                            אם העלאה נתקעה או לא הסתיימה — העלו שוב את אותן התמונות.
+                                            <br />
+                                            המערכת תזהה מה כבר עלה ותשלים רק את החסר.
+                                        </p>
                                     </div>
                                 </div>
                             )}
@@ -1235,6 +1276,18 @@ const EventManagePage: React.FC = () => {
                 onCancel={() => setDuplicateModal(prev => ({ ...prev, isOpen: false }))}
                 onOptionSelected={handleDuplicateOption}
             />
+
+            {isCheckingDuplicates && (
+                <div className="fixed inset-0 z-[200] flex items-center justify-center p-4 bg-slate-900/60 backdrop-blur-sm animate-fade-in" dir="rtl">
+                    <div className="bg-white rounded-3xl px-8 py-7 shadow-2xl flex flex-col items-center gap-4">
+                        <Loader2 className="w-10 h-10 text-cyan-500 animate-spin" />
+                        <div className="text-center">
+                            <p className="text-lg font-bold text-slate-900">טוען תמונות קיימות...</p>
+                            <p className="text-sm text-slate-500 mt-1">בודקים אילו תמונות כבר קיימות באירוע</p>
+                        </div>
+                    </div>
+                </div>
+            )}
         </Layout>
     );
 };

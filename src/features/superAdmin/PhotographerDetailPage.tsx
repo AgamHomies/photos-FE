@@ -17,6 +17,7 @@ import {
     MapPin,
     Heart
 } from 'lucide-react';
+import PhotographerCouponPanel from './PhotographerCouponPanel';
 import SuperAdminService, { PhotographerDetail, EventSummary } from '../../services/superAdminService';
 
 const PhotographerDetailPage: React.FC = () => {
@@ -118,6 +119,7 @@ const PhotographerDetailPage: React.FC = () => {
             </div>
 
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
+                <PhotographerCouponPanel photographerId={photographer.id} />
                 {/* Photographer Info Card */}
                 <div className="bg-white rounded-3xl shadow-xl p-6 border border-blue-100 mb-6">
                     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">

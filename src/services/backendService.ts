@@ -15,7 +15,7 @@ import {
     RealGalleryAPI,
     RealPaymentAPI,
 } from './realApi';
-import { PhotographerRegistration, PhotographerProfile, Photo, Event, DashboardStats } from '../types';
+import { PhotographerRegistration, PhotographerProfile, Photo, Event, DashboardStats, EventScope } from '../types';
 import { supabase } from './supabaseClient';
 
 /**
@@ -58,8 +58,8 @@ export const BackendService = {
     // ============================================
     // Events
     // ============================================
-    getEvents: async (page: number = 1, limit: number = 20, search?: string, sortBy?: string, sortDir?: string, status?: string, createdAs?: string): Promise<{ items: Event[], total: number }> => {
-        return await RealEventAPI.getEvents(page, limit, search, sortBy, sortDir, status, createdAs);
+    getEvents: async (page: number = 1, limit: number = 20, search?: string, sortBy?: string, sortDir?: string, status?: string, createdAs?: string, scope: EventScope = "all"): Promise<{ items: Event[], total: number }> => {
+        return await RealEventAPI.getEvents(page, limit, search, sortBy, sortDir, status, createdAs, scope);
     },
 
     getEvent: async (id: string): Promise<Event | undefined> => {
@@ -145,8 +145,10 @@ export const BackendService = {
     // ============================================
     // Dashboard
     // ============================================
-    getDashboardStats: async (): Promise<DashboardStats> => {
-        return await RealDashboardAPI.getDashboardStats();
+    getCoupon: RealDashboardAPI.getCoupon,
+    validateCoupon: RealDashboardAPI.validateCoupon,
+    getDashboardStats: async (scope: EventScope = "all"): Promise<DashboardStats> => {
+        return await RealDashboardAPI.getDashboardStats(scope);
     },
 
     // ============================================

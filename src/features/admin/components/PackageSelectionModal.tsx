@@ -1,5 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import CouponCodeField from './CouponCodeField';
+import { CouponQuote } from '../../../types';
 import { X, Check, Star, Award, Crown, Sparkles } from 'lucide-react';
 
 interface PackageSelectionModalProps {
@@ -14,13 +16,21 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
 
     const isIndividual = (localStorage.getItem('active_mode') ?? 'photographer') === 'individual';
 
+    const [coupon, setCoupon] = useState<CouponQuote | null>(null);
+    const [couponLoading, setCouponLoading] = useState(false);
+
     const PRICES = isIndividual
         ? { basic: '49', premium: '79', gold: '169' }
         : { basic: '79', premium: '139', gold: '269' };
 
+    const renderPrice = (tier: 'basic' | 'premium' | 'gold') => coupon ? (
+        <><span className="text-sm text-slate-400 line-through ml-2">₪{PRICES[tier]}</span>₪{(coupon.prices[tier].discounted / 100).toLocaleString('he-IL', { maximumFractionDigits: 2 })}</>
+    ) : `₪${PRICES[tier]}`;
+
     // Prevent body scroll when modal is open
     useEffect(() => {
         if (isOpen) {
+            setCoupon(null);
             document.body.style.overflow = 'hidden';
         } else {
             document.body.style.overflow = 'unset';
@@ -37,7 +47,7 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
         setSelectedPackage(packageType);
 
         // Navigate directly to create event
-        navigate('/admin/create-event', { state: { packageType } });
+        navigate('/admin/create-event', { state: { packageType, coupon: isIndividual ? coupon ?? undefined : undefined } });
 
         setLoading(null);
         onClose();
@@ -54,7 +64,7 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
             className="fixed inset-0 bg-slate-900/60 backdrop-blur-sm flex items-center justify-center z-50 p-4 animate-fade-in"
             onClick={handleBackdropClick}
         >
-            <div className="bg-white rounded-[2rem] shadow-2xl max-w-4xl w-full relative border border-white/20 overflow-hidden">
+            <div className="bg-white rounded-[2rem] shadow-2xl max-w-4xl w-full max-h-[90vh] overflow-y-auto relative border border-white/20 overflow-hidden">
                 {/* Header */}
                 <div className="bg-slate-50 text-slate-900 p-4 pb-6 relative overflow-hidden text-center border-b border-slate-100">
                     <button
@@ -74,6 +84,9 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
                     </div>
                 </div>
 
+                {isIndividual && <div className="px-6 py-4 bg-white border-b border-slate-100">
+                    <CouponCodeField coupon={coupon} onChange={setCoupon} onBusyChange={setCouponLoading} />
+                </div>}
                 {/* Content - 3 Columns */}
                 <div className="p-4 md:p-6 bg-slate-50/50">
                     <div className="grid grid-cols-1 md:grid-cols-3 gap-4 md:gap-6 items-center max-w-4xl mx-auto">
@@ -81,7 +94,7 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
                         {/* Basic Package */}
                         <button
                             onClick={() => handlePackageSelect('basic')}
-                            disabled={!!loading}
+                            disabled={!!loading || couponLoading}
                             className="group relative h-full bg-white border border-slate-200 rounded-3xl p-4 transition-all hover:border-slate-300 hover:shadow-xl hover:shadow-slate-900/5 text-right flex flex-col items-center"
                         >
                             <div className="mb-3 p-2.5 bg-slate-50 rounded-2xl group-hover:bg-slate-100 transition-colors">
@@ -89,7 +102,7 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
                             </div>
 
                             <h3 className="text-lg font-bold text-slate-900 mb-0.5">חבילת בסיס</h3>
-                            <div className="text-2xl font-black text-slate-900 mb-1">₪{PRICES.basic}</div>
+                            <div className="text-2xl font-black text-slate-900 mb-1">{renderPrice("basic")}</div>
                             <p className="text-slate-500 text-xs font-medium mb-3 text-center">אירועים קטנים וימי הולדת</p>
 
                             <div className="w-full space-y-1.5 text-sm text-slate-600 mb-4 flex-1">
@@ -115,7 +128,7 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
                         {/* Premium Package - Recommended (Center) */}
                         <button
                             onClick={() => handlePackageSelect('premium')}
-                            disabled={!!loading}
+                            disabled={!!loading || couponLoading}
                             className="group relative h-full bg-white border-2 border-cyan-500 rounded-3xl p-5 shadow-2xl shadow-cyan-900/10 transform md:-translate-y-2 transition-all hover:shadow-cyan-900/20 text-right flex flex-col items-center z-10"
                         >
                             {/* Elegant Badge */}
@@ -129,7 +142,7 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
                             </div>
 
                             <h3 className="text-xl font-bold text-slate-900 mb-0.5">חבילת פרימיום</h3>
-                            <div className="text-3xl font-black text-slate-900 mb-1">₪{PRICES.premium}</div>
+                            <div className="text-3xl font-black text-slate-900 mb-1">{renderPrice("premium")}</div>
                             <p className="text-cyan-600 text-xs font-medium mb-3 text-center bg-cyan-50 px-3 py-0.5 rounded-full">הבחירה המשתלמת ביותר</p>
 
                             <div className="w-full space-y-2 text-sm text-slate-700 mb-5 flex-1 px-1">
@@ -159,7 +172,7 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
                         {/* Gold Package */}
                         <button
                             onClick={() => handlePackageSelect('gold')}
-                            disabled={!!loading}
+                            disabled={!!loading || couponLoading}
                             className="group relative h-full bg-white border border-slate-200 rounded-3xl p-4 transition-all hover:border-amber-200 hover:shadow-xl hover:shadow-amber-900/5 text-right flex flex-col items-center"
                         >
                             <div className="mb-3 p-2.5 bg-slate-50 rounded-2xl group-hover:bg-amber-50 transition-colors">
@@ -167,7 +180,7 @@ const PackageSelectionModal: React.FC<PackageSelectionModalProps> = ({ isOpen, o
                             </div>
 
                             <h3 className="text-lg font-bold text-slate-900 mb-0.5">חבילת זהב</h3>
-                            <div className="text-2xl font-black text-slate-900 mb-1">₪{PRICES.gold}</div>
+                            <div className="text-2xl font-black text-slate-900 mb-1">{renderPrice("gold")}</div>
                             <p className="text-slate-500 text-xs font-medium mb-3 text-center">אירועי ענק ופסטיבלים</p>
 
                             <div className="w-full space-y-1.5 text-sm text-slate-600 mb-4 flex-1">

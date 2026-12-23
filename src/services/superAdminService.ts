@@ -5,6 +5,8 @@
  * Uses backend authentication (no Supabase dependency).
  */
 
+import { PhotographerCoupon } from '../types';
+
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1';
 
 export interface PlatformStats {
@@ -242,7 +244,8 @@ class SuperAdminService {
         }
 
         if (!response.ok) {
-            throw new Error(`API error: ${response.status}`);
+            const body = await response.json().catch(() => null);
+            throw new Error(typeof body?.detail === "string" ? body.detail : `API error: ${response.status}`);
         }
 
         return response.json();
@@ -277,6 +280,16 @@ class SuperAdminService {
     /**
      * Get detailed information about a photographer
      */
+    async getPhotographerCoupon(id: number): Promise<PhotographerCoupon> {
+        return this.handleResponse(await fetch(`${API_BASE_URL}/super-admin/photographers/${id}/coupon`, { headers: this.getAuthHeader() }));
+    }
+
+    async savePhotographerCoupon(id: number, coupon: { code: string; discount: number; active: boolean }): Promise<PhotographerCoupon> {
+        return this.handleResponse(await fetch(`${API_BASE_URL}/super-admin/photographers/${id}/coupon`, {
+            method: 'PUT', headers: this.getAuthHeader(), body: JSON.stringify(coupon),
+        }));
+    }
+
     async getPhotographerDetail(photographerId: number): Promise<PhotographerDetail> {
         const response = await fetch(
             `${API_BASE_URL}/super-admin/photographers/${photographerId}`,

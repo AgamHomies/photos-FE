@@ -22,13 +22,15 @@ import {
    ChevronRight,
    ChevronsLeft,
    ChevronsRight,
-   RefreshCw
+   RefreshCw,
+   Info
 } from 'lucide-react';
 import heic2any from 'heic2any';
 import { Toast } from '../../components';
 import { SortingControl } from './components/SortingControl';
 import { LeadCaptureModal } from './components/LeadCaptureModal';
 import UpcomingEventSplash from './components/UpcomingEventSplash';
+import { SelfieSearchStatus } from './components/SelfieSearchStatus';
 
 // Lightbox Component to handle scroll locking and backdrop click
 const LightboxOverlay: React.FC<{
@@ -140,6 +142,7 @@ const GalleryPage: React.FC<GalleryPageProps> = ({ mode: propMode }) => {
    const [viewState, setViewState] = useState<'landing' | 'scanning' | 'results'>('landing');
 
    const [selectedImage, setSelectedImage] = useState<File | null>(null);
+   const [searchComplete, setSearchComplete] = useState(false);
    const [photos, setPhotos] = useState<Photo[]>([]);
    const [searchResults, setSearchResults] = useState<Photo[]>([]); // Store all search results for client-side pagination
    const [lightboxPhoto, setLightboxPhoto] = useState<Photo | null>(null);
@@ -551,9 +554,10 @@ const GalleryPage: React.FC<GalleryPageProps> = ({ mode: propMode }) => {
 
       return new Promise((resolve, reject) => {
          const img = new Image();
-         img.src = URL.createObjectURL(processedFile);
+         const imageUrl = URL.createObjectURL(processedFile);
 
          img.onload = () => {
+            URL.revokeObjectURL(imageUrl);
             const maxWidth = 1200;
             const maxHeight = 1200;
             let width = img.width;
@@ -595,28 +599,30 @@ const GalleryPage: React.FC<GalleryPageProps> = ({ mode: propMode }) => {
          };
 
          img.onerror = (error) => {
+             URL.revokeObjectURL(imageUrl);
              console.warn("Image load failed (likely unsupported HEIC format), passing raw file to backend.", error);
              resolve(processedFile);
          };
+         img.src = imageUrl;
       });
    };
 
    const handleImageUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
       if (e.target.files && e.target.files[0]) {
          const originalFile = e.target.files[0];
+         setSearchComplete(false);
          setViewState('scanning'); // Show scanning state immediately
          setSelectedImage(originalFile); // Show original while processing
-
-
-
 
          try {
             const resizedFile = await resizeImage(originalFile);
             console.log(`Resized image: ${originalFile.size} -> ${resizedFile.size} bytes`);
-            performFaceSearch(resizedFile);
+            setSelectedImage(resizedFile);
+            await performFaceSearch(resizedFile);
          } catch (error) {
             console.error('Error resizing image:', error);
             triggerToast('שגיאה בעיבוד התמונה', 'error');
+            setSelectedImage(null);
             setViewState('landing');
          }
       }
@@ -637,8 +643,7 @@ const GalleryPage: React.FC<GalleryPageProps> = ({ mode: propMode }) => {
    const performFaceSearch = async (selfieFile: File) => {
       try {
          if (!id) {
-            console.error('No event ID available');
-            return;
+            throw new Error('No event ID available');
          }
 
          // Call the real face search API
@@ -648,6 +653,9 @@ const GalleryPage: React.FC<GalleryPageProps> = ({ mode: propMode }) => {
          setSortBy('matchScore'); // Default to matchScore match sort on new search
          setPage(1); // Reset to first page
          // Photos will be updated by useEffect based on page 1 and itemsPerPage
+         setSearchComplete(true);
+         await new Promise(resolve => setTimeout(resolve, 600));
+         setSelectedImage(null);
          setViewState('results');
 
          // Persist results and update URL
@@ -661,6 +669,7 @@ const GalleryPage: React.FC<GalleryPageProps> = ({ mode: propMode }) => {
       } catch (error) {
          console.error('Face search failed:', error);
          triggerToast('חיפוש הפנים נכשל. אנא נסה שוב.', 'error');
+         setSelectedImage(null);
          setViewState('landing');
       }
    };
@@ -1000,7 +1009,7 @@ END:VCARD`;
                {photographer?.name || 'שם הצלם'}
             </h1>
             <p className="text-xs tracking-[0.2em] text-[#A89680] uppercase mb-4">
-               {event?.createdAs === 'individual' ? 'SMART GALLERY' : 'PHOTOGRAPHY STUDIO'}
+               {(event?.createdAs === 'individual' && !event?.referredByPhotographerId) ? 'SMART GALLERY' : 'PHOTOGRAPHY STUDIO'}
             </p>
 
             <div className="flex items-center justify-center gap-4">
@@ -1074,20 +1083,7 @@ END:VCARD`;
                         <div className="w-full md:w-1/2 p-8 md:p-12 flex flex-col justify-center items-center text-center bg-[#FAF9F6] order-2 md:order-1">
 
                            {isScanning ? (
-                              <div className="flex flex-col items-center animate-pulse">
-                                 <div className="relative w-32 h-32 mb-6">
-                                    {selectedImage && (
-                                       <img
-                                          src={URL.createObjectURL(selectedImage)}
-                                          alt="Selfie"
-                                          className="w-full h-full object-cover rounded-full border-4 border-white shadow-lg"
-                                       />
-                                    )}
-                                    <div className="absolute inset-0 rounded-full border-4 border-[#C4A882] border-t-transparent animate-spin"></div>
-                                 </div>
-                                 <h3 className="text-2xl font-bold text-[#4A3B2C] mb-2">מחפש אותך...</h3>
-                                 <p className="text-[#8B7355]">סורק את התמונות באמצעות AI</p>
-                              </div>
+                              <SelfieSearchStatus image={selectedImage} complete={searchComplete} />
                            ) : (
                               <>
                                  <div className="w-16 h-16 bg-[#F0EBE3] rounded-full flex items-center justify-center mb-6">
@@ -1199,6 +1195,13 @@ END:VCARD`;
                            {selectedPhotos.size > 0 ? `הורד (${selectedPhotos.size})` : 'הורד הכל'}
                         </button>
                      </div>
+                  </div>
+
+                  <div className="flex items-start gap-2 -mt-3 mb-6 px-1 text-[#8B7355]">
+                     <Info className="w-4 h-4 flex-shrink-0 mt-0.5 text-[#C4A882]" />
+                     <p className="text-xs leading-relaxed">
+                        <span className="font-bold">מומלץ:</span> סמנו את כל התמונות שאתם רוצים להוריד, ואז לחצו על כפתור ההורדה.
+                     </p>
                   </div>
 
                   {/* Sorting Control - Standalone Row */}
@@ -1426,7 +1429,7 @@ END:VCARD`;
 
                   {viewState === 'results' ? (
                      <div className="animate-fade-in">
-                        {event?.createdAs === 'individual' ? (
+                        {(event?.createdAs === 'individual' && !event?.referredByPhotographerId) ? (
                            <>
                               <h2 className="text-2xl font-bold text-[#4A3B2C] mb-3 leading-tight">
                                  גם לאירוע שלכם מגיעה גלריה כזו
@@ -1453,7 +1456,7 @@ END:VCARD`;
                         <h2 className="text-2xl font-bold text-[#4A3B2C] mb-3 leading-tight">
                            היום אתם אורחים -<br />מחר אתם בעלי האירוע!
                         </h2>
-                        {event?.createdAs === 'individual' ? (
+                        {(event?.createdAs === 'individual' && !event?.referredByPhotographerId) ? (
                            <>
                               <p className="text-[#8B7355] mb-1 text-base font-medium">
                                  הצטרפו ל-Click2Pic — הפלטפורמה שמוצאת לכל אורח את התמונות שלו, בשניות
@@ -1472,7 +1475,7 @@ END:VCARD`;
 
                   <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-4 justify-center">
 
-                     {event?.createdAs === 'individual' ? (
+                     {(event?.createdAs === 'individual' && !event?.referredByPhotographerId) ? (
                         <>
                            <button
                               onClick={() => { localStorage.setItem('active_mode', 'individual'); window.location.href = '/'; }}
@@ -1578,7 +1581,7 @@ END:VCARD`;
                onClose={() => setIsLeadModalOpen(false)}
                slug={id}
                photographerName={photographer?.name}
-               isIndividual={event?.createdAs === 'individual'}
+               isIndividual={(event?.createdAs === 'individual' && !event?.referredByPhotographerId)}
             />
          )}
 
