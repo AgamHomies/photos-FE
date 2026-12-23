@@ -55,6 +55,8 @@ const DashboardPage: React.FC = () => {
     const displayStats = stats || DEFAULT_STATS;
     const [events, setEvents] = useState<Event[]>([]);
     const [eventScope, setEventScope] = useState<EventScope>('all');
+    const [scopeLoading, setScopeLoading] = useState(false);
+    const loadedScopeRef = useRef<EventScope>('all');
     const [coupon, setCoupon] = useState<PhotographerCoupon | null>(null);
     const [referralPreview, setReferralPreview] = useState<Event | null>(null);
     useEffect(() => {
@@ -230,6 +232,15 @@ const DashboardPage: React.FC = () => {
     currentQueryRef.current = currentQuery;
     const requestId = useRef(0);
 
+    const handleScopeChange = (scope: EventScope) => {
+        if (scope === eventScope) return;
+        // Invalidate any in-flight response immediately, including during the debounce.
+        requestId.current += 1;
+        setScopeLoading(true);
+        setEventScope(scope);
+        setCurrentPage(1);
+    };
+
     useEffect(() => {
         const timer = setTimeout(() => loadData(currentPage), 200);
         return () => clearTimeout(timer);
@@ -270,11 +281,20 @@ const DashboardPage: React.FC = () => {
             setTotalEvents(response.total);
             if (statsData) setStats(statsData);
             setGlobalLeads(leadsData);
+            loadedScopeRef.current = eventScope;
         } catch (error) {
+            if (id !== requestId.current || query !== currentQueryRef.current) return;
             console.error('Failed to load dashboard data:', error);
+            if (scopeLoading) {
+                setEventScope(loadedScopeRef.current);
+                triggerToast('לא ניתן לטעון את האירועים והסטטיסטיקות. נסו שוב.', 'error');
+            }
             if (error instanceof Error && error.message.includes('Not authenticated')) navigate('/auth');
         } finally {
-            if (id === requestId.current && query === currentQueryRef.current) setLoading(false);
+            if (id === requestId.current && query === currentQueryRef.current) {
+                setLoading(false);
+                setScopeLoading(false);
+            }
         }
     };
 
@@ -283,7 +303,7 @@ const DashboardPage: React.FC = () => {
     const isRefreshingRef = useRef(false);
 
     const silentRefresh = async () => {
-        if (isRefreshingRef.current) return;
+        if (isRefreshingRef.current || scopeLoading) return;
         isRefreshingRef.current = true;
         const query = currentQuery;
         const id = requestId.current;
@@ -310,7 +330,7 @@ const DashboardPage: React.FC = () => {
         const intervalId = setInterval(silentRefresh, 5000);
         return () => clearInterval(intervalId);
         // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [hasProcessingEvents, eventScope, currentPage, searchTerm, sortField, sortDirection, showActiveOnly]);
+    }, [hasProcessingEvents, eventScope, currentPage, searchTerm, sortField, sortDirection, showActiveOnly, scopeLoading]);
 
     const openDeleteModal = (event: Event, e: React.MouseEvent) => {
         e.stopPropagation();
@@ -429,9 +449,26 @@ const DashboardPage: React.FC = () => {
                         <div className="flex items-center gap-3"><code dir="ltr" className="font-bold text-cyan-800 bg-cyan-50 px-4 py-2 rounded-xl">{coupon.code}</code><button disabled={!coupon.active} onClick={() => { unsecuredCopyToClipboard(coupon.code!); triggerToast('הקופון הועתק'); }} className="flex items-center gap-2 px-3 py-2 border rounded-xl font-semibold disabled:opacity-50"><Copy size={16} /> העתק קוד</button></div>
                     </div>}
                     <div className="flex flex-wrap gap-2 bg-white p-2 rounded-xl border border-slate-100" role="group" aria-label="סינון אירועים וסטטיסטיקות">
-                        {([['all','כל האירועים'], ['own','אירועים שיצרתי'], ['referral','אירועים מהקופון']] as const).map(([value,label]) => <button key={value} aria-pressed={eventScope === value} onClick={() => { setEventScope(value); setCurrentPage(1); }} className={`px-4 py-2 rounded-lg text-sm font-bold ${eventScope === value ? 'bg-cyan-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}>{label}</button>)}
+                        {([['all', 'כל האירועים'], ['own', 'אירועים שיצרתי'], ['referral', 'אירועים מהקופון']] as const).map(([value, label]) => (
+                            <button
+                                key={value}
+                                aria-pressed={eventScope === value}
+                                onClick={() => handleScopeChange(value)}
+                                className={`inline-flex items-center gap-2 px-4 py-2 rounded-lg text-sm font-bold transition-colors ${eventScope === value ? 'bg-cyan-600 text-white' : 'text-slate-600 hover:bg-slate-100'}`}
+                            >
+                                <Loader2 aria-hidden="true" className={`w-4 h-4 shrink-0 ${scopeLoading && eventScope === value ? 'motion-safe:animate-spin' : 'invisible'}`} />
+                                {label}
+                            </button>
+                        ))}
                     </div>
+                    {scopeLoading && (
+                        <p role="status" className="flex items-center gap-2 text-sm font-medium text-cyan-700">
+                            <Loader2 aria-hidden="true" className="w-4 h-4 motion-safe:animate-spin" />
+                            טוענים את האירועים והסטטיסטיקות...
+                        </p>
+                    )}
                 </div>}
+                <div aria-busy={scopeLoading} inert={scopeLoading} className={`transition-opacity duration-150 ${scopeLoading ? 'opacity-45' : 'opacity-100'}`}>
                 {/* Stats Grid - 7 Columns on Desktop */}
                 {!isIndividual && (
 
@@ -1063,6 +1100,8 @@ const DashboardPage: React.FC = () => {
                         </table>
                     </div>
                 </div>}
+
+                </div>
 
                 {/* Delete Confirmation Modal */}
                 {
