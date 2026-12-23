@@ -57,6 +57,13 @@ export interface PhotographerCoupon {
   redemptions: number;
 }
 
+export interface GeneralCoupon {
+  code: string;
+  discount: number;
+  active: boolean;
+  redemptions: number;
+}
+
 export interface CouponQuote {
   code: string;
   discount: number;

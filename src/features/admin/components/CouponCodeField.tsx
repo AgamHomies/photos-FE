@@ -28,15 +28,16 @@ export default function CouponCodeField({ coupon, onChange, onBusyChange }: Prop
         }
     };
     return <div className="space-y-2" dir="rtl">
-        <label htmlFor="coupon-code" className="block font-bold text-slate-800 text-sm">יש לכם קוד קופון מהצלם?</label>
+        <label htmlFor="coupon-code" className="block font-bold text-slate-800 text-sm">הזן קוד קופון:</label>
         {coupon ? <div className="flex flex-wrap items-center gap-3 text-sm font-bold text-green-700 bg-green-50 rounded-xl p-3">
-            <Check size={18} /> קיבלתם {coupon.discount}% הנחה {coupon.photographer_name && `מאת ${coupon.photographer_name}`}
+            <Check size={18} /> קיבלתם {coupon.discount}% הנחה
             <span dir="ltr">{coupon.code}</span>
             <button type="button" className="text-slate-600 underline mr-auto" onClick={() => { onChange(null); setCode(''); }}>הסרה</button>
         </div> : <div className="flex gap-2">
             <input id="coupon-code" dir="ltr" value={code} disabled={busy} onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); if (code.trim() && !busy) void apply(); } }} onChange={e => { setCode(e.target.value.toUpperCase()); setError(''); }} placeholder="קוד קופון" className="min-w-0 flex-1 rounded-xl border border-slate-200 px-3 py-2" />
             <button type="button" disabled={busy || !code.trim()} onClick={apply} className="rounded-xl bg-cyan-600 text-white px-4 py-2 font-bold disabled:opacity-50">{busy ? 'בודק...' : 'החל קופון'}</button>
         </div>}
+        <p className="text-xs text-slate-500">ניתן לממש קוד קופון אחד לכל אירוע.</p>
         {error && <p role="alert" className="text-red-600 text-sm">{error}</p>}
     </div>;
 }

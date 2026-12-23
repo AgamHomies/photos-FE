@@ -5,7 +5,7 @@
  * Uses backend authentication (no Supabase dependency).
  */
 
-import { PhotographerCoupon } from '../types';
+import { GeneralCoupon, PhotographerCoupon } from '../types';
 
 const API_BASE_URL = process.env.REACT_APP_API_URL || 'http://localhost:8000/api/v1';
 
@@ -286,6 +286,22 @@ class SuperAdminService {
 
     async savePhotographerCoupon(id: number, coupon: { code: string; discount: number; active: boolean }): Promise<PhotographerCoupon> {
         return this.handleResponse(await fetch(`${API_BASE_URL}/super-admin/photographers/${id}/coupon`, {
+            method: 'PUT', headers: this.getAuthHeader(), body: JSON.stringify(coupon),
+        }));
+    }
+
+    async getGeneralCoupons(): Promise<GeneralCoupon[]> {
+        return this.handleResponse(await fetch(`${API_BASE_URL}/super-admin/general-coupons`, { headers: this.getAuthHeader() }));
+    }
+
+    async createGeneralCoupon(coupon: Pick<GeneralCoupon, 'code' | 'discount' | 'active'>): Promise<GeneralCoupon> {
+        return this.handleResponse(await fetch(`${API_BASE_URL}/super-admin/general-coupons`, {
+            method: 'POST', headers: this.getAuthHeader(), body: JSON.stringify(coupon),
+        }));
+    }
+
+    async updateGeneralCoupon(code: string, coupon: Pick<GeneralCoupon, 'discount' | 'active'>): Promise<GeneralCoupon> {
+        return this.handleResponse(await fetch(`${API_BASE_URL}/super-admin/general-coupons/${encodeURIComponent(code)}`, {
             method: 'PUT', headers: this.getAuthHeader(), body: JSON.stringify(coupon),
         }));
     }

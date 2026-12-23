@@ -19,13 +19,15 @@ import {
     Clock,
     Loader2,
     PartyPopper,
-    UserCheck
+    UserCheck,
+    TicketPercent
 } from 'lucide-react';
 import SuperAdminService, { PlatformStats, PhotographerStats, AllEventItem, LeadItem } from '../../services/superAdminService';
+import GeneralCouponsPanel from './GeneralCouponsPanel';
 
 const SuperAdminDashboard: React.FC = () => {
     const navigate = useNavigate();
-    const [activeTab, setActiveTab] = useState<'photographers' | 'events' | 'leads'>('photographers');
+    const [activeTab, setActiveTab] = useState<'photographers' | 'events' | 'leads' | 'coupons'>('photographers');
     const [stats, setStats] = useState<PlatformStats | null>(null);
     const [photographers, setPhotographers] = useState<PhotographerStats[]>([]);
     const [searchQuery, setSearchQuery] = useState('');
@@ -187,11 +189,12 @@ const SuperAdminDashboard: React.FC = () => {
                 )}
 
                 {/* Tabs */}
-                <div className="flex gap-2 mb-6 border-b border-gray-200">
+                <div className="flex flex-wrap gap-2 mb-6 border-b border-gray-200">
                     {([
                         { key: 'photographers', label: 'משתמשים', icon: Users },
                         { key: 'events', label: 'אירועים', icon: Calendar },
                         { key: 'leads', label: 'לידים', icon: Phone },
+                        { key: 'coupons', label: 'קופונים כלליים', icon: TicketPercent },
                     ] as const).map(({ key, label, icon: Icon }) => (
                         <button
                             key={key}
@@ -202,6 +205,8 @@ const SuperAdminDashboard: React.FC = () => {
                         </button>
                     ))}
                 </div>
+
+                {activeTab === 'coupons' && <GeneralCouponsPanel />}
 
                 {activeTab === 'photographers' && <>
 
